@@ -49,13 +49,13 @@ class ImportNotAllowedError(ConfigError):
         return (self.__class__, (self.key, self.value))
 
 
-def _to_dict(obj):
+def _to_dict(obj, defaults: bool):
     if isinstance(obj, Config):
-        return obj._to_dict()
+        return obj.to_dict(defaults=defaults)
     elif isinstance(obj, dict):
-        return {k: _to_dict(v) for k, v in obj.items()}
-    elif isinstance(obj, list):
-        return [_to_dict(v) for v in obj]
+        return {k: _to_dict(v, defaults) for k, v in obj.items()}
+    elif isinstance(obj, list | tuple):
+        return [_to_dict(v, defaults) for v in obj]
     else:
         return obj
 
@@ -609,20 +609,43 @@ class Config:
 
         return self.target(*instantiated_args, **instantiated_kwargs)
 
-    def _to_dict(self) -> dict[str, Any]:
-        res = {}
+    def to_dict(self, *, defaults: bool = False) -> dict[str, Any]:
+        """
+        The config tree as plain data: each config is a dict of its target and its arguments.
 
-        res['@target'] = f'{INSTANTIATE_PREFIX}{self.target.__module__}.{self.target.__name__}'
-        args = [_to_dict(arg) for arg in self.args]
-        if len(args) > 0:
-            res['*args'] = args
-        kwargs = {key: _to_dict(value) for key, value in self.kwargs.items()}
-        if len(kwargs) > 0:
-            res.update(kwargs)
+        The target is under ``'@target'`` as an import reference, the positional arguments are a list
+        under ``'*args'``, and each keyword argument is under its name. Nested configs become dicts in the
+        same form, and lists and tuples become lists. Other values stay as they are.
+
+        Args:
+            defaults: Also give each config the defaults of the target parameters that it does not set.
+                A target whose signature Python cannot read gives no defaults.
+
+        Example:
+            >>> def train(lr, epochs=10):
+            >>>     ...
+            >>> cfn.Config(train, lr=0.1).to_dict(defaults=True)
+            {'@target': '@__main__.train', 'lr': 0.1, 'epochs': 10}
+        """
+        res: dict[str, Any] = {'@target': f'{INSTANTIATE_PREFIX}{self.target.__module__}.{self.target.__name__}'}
+        if self.args:
+            res['*args'] = [_to_dict(arg, defaults) for arg in self.args]
+        res.update((key, _to_dict(value, defaults)) for key, value in self.kwargs.items())
+        if defaults:
+            res.update((key, _to_dict(value, defaults)) for key, value in self._unset_defaults().items())
         return res
 
+    def _unset_defaults(self) -> dict[str, Any]:
+        positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        unset = {}
+        for index, (name, param) in enumerate(_annotations.declared_parameters(self.target).items()):
+            bound = name in self.kwargs or (param.kind in positional and index < len(self.args))
+            if param.default is not inspect.Parameter.empty and not bound:
+                unset[name] = param.default
+        return unset
+
     def __str__(self):
-        return yaml.dump(self._to_dict(), default_flow_style=None, sort_keys=False, width=140)
+        return yaml.dump(self.to_dict(), default_flow_style=None, sort_keys=False, width=140)
 
     def copy(self) -> Config:
         """

@@ -122,7 +122,7 @@ class _AnnotationSource(NamedTuple):
     rival: bool = False
 
 
-def _declared_parameters(func: Any) -> dict[str, inspect.Parameter]:
+def declared_parameters(func: Any) -> dict[str, inspect.Parameter]:
     try:
         return dict(inspect.signature(func).parameters)
     except (TypeError, ValueError):
@@ -260,7 +260,7 @@ def _annotation_sources(target: Any) -> list[_AnnotationSource]:
             continue
         seen.append((globalns, defined_in))
         localns = _class_namespace(defined_in) if defined_in is not None else _NO_LOCALS
-        sources.append(_AnnotationSource(globalns, localns, _declared_parameters(candidate), rivals))
+        sources.append(_AnnotationSource(globalns, localns, declared_parameters(candidate), rivals))
     return sources
 
 

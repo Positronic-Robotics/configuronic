@@ -412,6 +412,15 @@ def test_config_to_dict_defaults_give_the_value_of_a_dataclass_default_factory()
     }
 
 
+class CustomLens(Lens):
+    def __init__(self, focal, tags=('custom',)):
+        super().__init__(focal, list(tags))
+
+
+def test_config_to_dict_defaults_keep_the_default_of_a_constructor_that_replaces_the_dataclass_one():
+    assert cfn.Config(CustomLens).to_dict(defaults=True) == {'@target': _target(CustomLens), 'tags': ['custom']}
+
+
 def test_instantiate_not_complete_config_raises_error():
     cfg = cfn.Config(Camera)
 

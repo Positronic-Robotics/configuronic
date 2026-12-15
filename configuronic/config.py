@@ -646,7 +646,8 @@ class Config:
         for index, (name, param) in enumerate(_annotations.declared_parameters(self.target).items()):
             if name in self.kwargs or (param.kind in positional and index < len(self.args)):
                 continue
-            if name in factories:
+            # The `__init__` that a dataclass generates shows this marker as the default of a field with a factory.
+            if param.default is dataclasses._HAS_DEFAULT_FACTORY and name in factories:
                 unset[name] = factories[name]()
             elif param.default is not inspect.Parameter.empty:
                 unset[name] = param.default

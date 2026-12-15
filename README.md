@@ -681,6 +681,7 @@ Main configuration class that stores a callable and its arguments.
 - `override_data(**kwargs) -> Config`: Same, but values are interpreted strictly as data — import strings (`@…`, `.…`) raise `ImportNotAllowedError` instead of being resolved. Use it when the values come from outside the process.
 - `instantiate() -> Any`: Execute the configuration and return result
 - `copy() -> Config`: Deep copy the configuration
+- `to_dict(*, defaults=False) -> dict`: The config tree as plain data: each config is a dict of `'@target'`, `'*args'` and its keyword arguments. With `defaults=True`, each config also lists the defaults of the target parameters that it does not set, for a full record of what a run builds
 - `__call__(**kwargs) -> Any`: `override` config with `**kwargs` and `instantiate` it. **Note:** only keyword specified arguments are supported.
 
 **Target annotations:** a target parameter annotated `cfn.Config` (or `cfn.Config | None`) receives the stored config unresolved instead of what it builds — see [Receiving a config instead of an object](#receiving-a-config-instead-of-an-object).

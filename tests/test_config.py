@@ -250,14 +250,14 @@ def test_config_to_dict_kwargs_only_produces_correct_dict():
     cfg = cfn.Config(Camera, name='OpenCV')
 
     expected = {'@target': f'@{Camera.__module__}.{Camera.__name__}', 'name': 'OpenCV'}
-    assert cfg._to_dict() == expected
+    assert cfg.to_dict() == expected
 
 
 def test_config_to_dict_kwargs_and_args_produces_correct_dict():
     cfg = cfn.Config(add, 1, b=2)
 
     expected = {'@target': f'@{add.__module__}.{add.__name__}', '*args': [1], 'b': 2}
-    assert cfg._to_dict() == expected
+    assert cfg.to_dict() == expected
 
 
 def test_config_to_dict_nested_produces_correct_dict():
@@ -279,7 +279,7 @@ def test_config_to_dict_nested_produces_correct_dict():
         },
     }
 
-    assert cfg._to_dict() == expected_dict
+    assert cfg.to_dict() == expected_dict
 
 
 def test_config_str_nested_produces_correct_str():
@@ -296,6 +296,63 @@ b: 4
 """
 
     assert str(cfg) == expected_str
+
+
+def _target(obj):
+    return f'@{obj.__module__}.{obj.__name__}'
+
+
+def tuned(gain, exposure=10, *, mode='auto', **extra):
+    return gain, exposure, mode, extra
+
+
+def test_config_to_dict_defaults_add_the_defaults_that_the_config_does_not_set():
+    cfg = cfn.Config(tuned, gain=2)
+
+    assert cfg.to_dict() == {'@target': _target(tuned), 'gain': 2}
+    assert cfg.to_dict(defaults=True) == {'@target': _target(tuned), 'gain': 2, 'exposure': 10, 'mode': 'auto'}
+
+
+def test_config_to_dict_defaults_keep_each_set_value():
+    cfg = cfn.Config(tuned, 2, 5, mode='manual', iso=100)
+
+    assert cfg.to_dict(defaults=True) == {
+        '@target': _target(tuned),
+        '*args': [2, 5],
+        'mode': 'manual',
+        'iso': 100,
+    }
+
+
+def test_config_to_dict_defaults_reach_each_nested_config():
+    cfg = cfn.Config(
+        apply,
+        func=cfn.Config(tuned, gain=1),
+        a=[cfn.Config(tuned, gain=2)],
+        b=(cfn.Config(tuned, gain=3), {'side': cfn.Config(tuned, gain=4)}),
+    )
+
+    def rendered(gain):
+        return {'@target': _target(tuned), 'gain': gain, 'exposure': 10, 'mode': 'auto'}
+
+    assert cfg.to_dict(defaults=True) == {
+        '@target': _target(apply),
+        'func': rendered(1),
+        'a': [rendered(2)],
+        'b': [rendered(3), {'side': rendered(4)}],
+    }
+
+
+def test_config_to_dict_renders_a_config_in_a_tuple():
+    cfg = cfn.Config(apply, func=add, a=(cfn.Config(add, 1, b=2), 3), b=0)
+
+    assert cfg.to_dict()['a'] == [{'@target': _target(add), '*args': [1], 'b': 2}, 3]
+
+
+def test_config_to_dict_defaults_skip_a_target_with_no_readable_signature():
+    cfg = cfn.Config(dict, a=1)
+
+    assert cfg.to_dict(defaults=True) == {'@target': '@builtins.dict', 'a': 1}
 
 
 def test_instantiate_not_complete_config_raises_error():

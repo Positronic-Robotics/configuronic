@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1] - 2026-12-15
+
+### Added
+- `Config.to_dict()`, the config tree as plain data. Each config is a dict of its target (`'@target'`), its positional arguments (`'*args'`) and its keyword arguments. With `defaults=True`, each config also lists the defaults of the target parameters that it does not set, so the result records every argument that the build uses. A target whose signature Python cannot read lists no defaults.
+
+### Fixed
+- A config in a tuple argument is now a dict in the render of `str(config)`. The render also writes each tuple as a list.
+
 ## [0.7.0] - 2026-07-26
 
 ### Changed

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import inspect
 import posixpath
@@ -613,13 +614,14 @@ class Config:
         """
         The config tree as plain data: each config is a dict of its target and its arguments.
 
-        The target is under ``'@target'`` as an import reference, the positional arguments are a list
+        The target is under ``'@target'`` as ``'@<module>.<name>'``, the positional arguments are a list
         under ``'*args'``, and each keyword argument is under its name. Nested configs become dicts in the
         same form, and lists and tuples become lists. Other values stay as they are.
 
         Args:
             defaults: Also give each config the defaults of the target parameters that it does not set.
-                A target whose signature Python cannot read gives no defaults.
+                A dataclass field with a ``default_factory`` gives the value of that factory. A target whose
+                signature Python cannot read gives no defaults.
 
         Example:
             >>> def train(lr, epochs=10):
@@ -637,10 +639,17 @@ class Config:
 
     def _unset_defaults(self) -> dict[str, Any]:
         positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        is_dataclass = isinstance(self.target, type) and dataclasses.is_dataclass(self.target)
+        fields = dataclasses.fields(self.target) if is_dataclass else ()
+        factories = {f.name: f.default_factory for f in fields if f.default_factory is not dataclasses.MISSING}
         unset = {}
         for index, (name, param) in enumerate(_annotations.declared_parameters(self.target).items()):
-            bound = name in self.kwargs or (param.kind in positional and index < len(self.args))
-            if param.default is not inspect.Parameter.empty and not bound:
+            if name in self.kwargs or (param.kind in positional and index < len(self.args)):
+                continue
+            # The `__init__` that a dataclass generates shows this marker as the default of a field with a factory.
+            if param.default is dataclasses._HAS_DEFAULT_FACTORY and name in factories:
+                unset[name] = factories[name]()
+            elif param.default is not inspect.Parameter.empty:
                 unset[name] = param.default
         return unset
 

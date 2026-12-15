@@ -1,3 +1,4 @@
+import dataclasses
 import subprocess
 import sys
 from enum import Enum
@@ -347,12 +348,77 @@ def test_config_to_dict_renders_a_config_in_a_tuple():
     cfg = cfn.Config(apply, func=add, a=(cfn.Config(add, 1, b=2), 3), b=0)
 
     assert cfg.to_dict()['a'] == [{'@target': _target(add), '*args': [1], 'b': 2}, 3]
+    assert '!!python/tuple' not in str(cfg)
+    assert '!!python/object' not in str(cfg)
 
 
 def test_config_to_dict_defaults_skip_a_target_with_no_readable_signature():
     cfg = cfn.Config(dict, a=1)
 
     assert cfg.to_dict(defaults=True) == {'@target': '@builtins.dict', 'a': 1}
+
+
+def spread(a, b=1, /, c=2, *args, d=3, **kw):
+    return a, b, c, args, d, kw
+
+
+def test_config_to_dict_defaults_count_each_positional_argument_against_its_parameter():
+    assert cfn.Config(spread, 10, 20, 30, 40).to_dict(defaults=True) == {
+        '@target': _target(spread),
+        '*args': [10, 20, 30, 40],
+        'd': 3,
+    }
+    assert cfn.Config(spread, 10).to_dict(defaults=True) == {
+        '@target': _target(spread),
+        '*args': [10],
+        'b': 1,
+        'c': 2,
+        'd': 3,
+    }
+
+
+DEFAULT_ARM = cfn.Config(tuned, gain=5)
+DEFAULT_CAMERAS = (cfn.Config(tuned, gain=6),)
+
+
+class Rig:
+    def __init__(self, arm=DEFAULT_ARM, cameras=DEFAULT_CAMERAS):
+        self.arm, self.cameras = arm, cameras
+
+
+def test_config_to_dict_defaults_render_a_config_in_a_default_with_its_own_defaults():
+    def rendered(gain):
+        return {'@target': _target(tuned), 'gain': gain, 'exposure': 10, 'mode': 'auto'}
+
+    assert cfn.Config(Rig).to_dict(defaults=True) == {
+        '@target': _target(Rig),
+        'arm': rendered(5),
+        'cameras': [rendered(6)],
+    }
+
+
+@dataclasses.dataclass
+class Lens:
+    focal: float = 4.0
+    tags: list = dataclasses.field(default_factory=lambda: ['wide'])
+
+
+def test_config_to_dict_defaults_give_the_value_of_a_dataclass_default_factory():
+    assert cfn.Config(Lens).to_dict(defaults=True) == {'@target': _target(Lens), 'focal': 4.0, 'tags': ['wide']}
+    assert cfn.Config(Lens, tags=['tele']).to_dict(defaults=True) == {
+        '@target': _target(Lens),
+        'tags': ['tele'],
+        'focal': 4.0,
+    }
+
+
+class CustomLens(Lens):
+    def __init__(self, focal, tags=('custom',)):
+        super().__init__(focal, list(tags))
+
+
+def test_config_to_dict_defaults_keep_the_default_of_a_constructor_that_replaces_the_dataclass_one():
+    assert cfn.Config(CustomLens).to_dict(defaults=True) == {'@target': _target(CustomLens), 'tags': ['custom']}
 
 
 def test_instantiate_not_complete_config_raises_error():

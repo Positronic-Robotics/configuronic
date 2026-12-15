@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.2] - 2026-12-15
+
+### Fixed
+- `Config.to_dict(defaults=True)` gives the value of the `default_factory` of a dataclass field. Before, it gave the `<factory>` marker of `dataclasses`.
+
 ## [0.7.1] - 2026-12-15
 
 ### Added
